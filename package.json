@@ -1,0 +1,44 @@
+{
+  "name": "auth-at-scale-node",
+  "version": "1.0.0",
+  "description": "Production-grade Auth & Authorization system: OIDC IdP, JWT gateway, RBAC+ABAC engine",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently \"npm:dev:*\"",
+    "dev:idp": "tsx watch src/idp/server.ts",
+    "dev:gateway": "tsx watch src/gateway/server.ts",
+    "dev:service-a": "tsx watch src/services/service-a/server.ts",
+    "dev:service-b": "tsx watch src/services/service-b/server.ts",
+    "build": "tsc",
+    "start:idp": "node dist/idp/server.js",
+    "start:gateway": "node dist/gateway/server.js",
+    "start:service-a": "node dist/services/service-a/server.js",
+    "start:service-b": "node dist/services/service-b/server.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "tsc --noEmit",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "ioredis": "^5.3.2",
+    "jose": "^5.6.3",
+    "uuid": "^10.0.0",
+    "winston": "^3.13.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.14.0",
+    "@types/uuid": "^10.0.0",
+    "@vitest/coverage-v8": "^1.6.0",
+    "concurrently": "^9.2.1",
+    "tsx": "^4.15.7",
+    "typescript": "^5.5.2",
+    "vitest": "^1.6.0"
+  }
+}

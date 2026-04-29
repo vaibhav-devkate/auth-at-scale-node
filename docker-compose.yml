@@ -1,0 +1,157 @@
+version: '3.9'
+
+services:
+  # ─── Redis Primary ────────────────────────────────────────────────────────
+  redis-primary:
+    image: redis:7.2-alpine
+    container_name: auth_redis_primary
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_primary_data:/data
+      - ./infra/redis/redis.conf:/usr/local/etc/redis/redis.conf
+    command: redis-server /usr/local/etc/redis/redis.conf
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - auth_net
+
+  # ─── Redis Replica 1 ──────────────────────────────────────────────────────
+  redis-replica-1:
+    image: redis:7.2-alpine
+    container_name: auth_redis_replica_1
+    ports:
+      - '6380:6379'
+    command: >
+      redis-server
+      --replicaof redis-primary 6379
+      --replica-read-only yes
+    depends_on:
+      redis-primary:
+        condition: service_healthy
+    networks:
+      - auth_net
+
+  # ─── Redis Replica 2 ──────────────────────────────────────────────────────
+  redis-replica-2:
+    image: redis:7.2-alpine
+    container_name: auth_redis_replica_2
+    ports:
+      - '6381:6379'
+    command: >
+      redis-server
+      --replicaof redis-primary 6379
+      --replica-read-only yes
+    depends_on:
+      redis-primary:
+        condition: service_healthy
+    networks:
+      - auth_net
+
+  # ─── Redis Sentinel 1 ─────────────────────────────────────────────────────
+  redis-sentinel-1:
+    image: redis:7.2-alpine
+    container_name: auth_redis_sentinel_1
+    ports:
+      - '26379:26379'
+    volumes:
+      - ./infra/redis/sentinel.conf:/usr/local/etc/redis/sentinel.conf
+    command: redis-sentinel /usr/local/etc/redis/sentinel.conf
+    depends_on:
+      - redis-primary
+      - redis-replica-1
+      - redis-replica-2
+    networks:
+      - auth_net
+
+  # ─── Identity Provider ────────────────────────────────────────────────────
+  idp:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.idp
+    container_name: auth_idp
+    ports:
+      - '3000:3000'
+    environment:
+      - NODE_ENV=production
+      - IDP_PORT=3000
+      - IDP_ISSUER=http://idp:3000
+      - REDIS_URL=redis://redis-primary:6379
+      - LOG_LEVEL=info
+    depends_on:
+      redis-primary:
+        condition: service_healthy
+    networks:
+      - auth_net
+    restart: unless-stopped
+
+  # ─── API Gateway ──────────────────────────────────────────────────────────
+  gateway:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.gateway
+    container_name: auth_gateway
+    ports:
+      - '4000:4000'
+    environment:
+      - NODE_ENV=production
+      - GATEWAY_PORT=4000
+      - GATEWAY_JWKS_URL=http://idp:3000/.well-known/jwks.json
+      - REDIS_URL=redis://redis-primary:6379
+      - SERVICE_A_URL=http://service-a:5001
+      - SERVICE_B_URL=http://service-b:5002
+      - LOG_LEVEL=info
+    depends_on:
+      - idp
+      - redis-primary
+    networks:
+      - auth_net
+    restart: unless-stopped
+
+  # ─── Service A ────────────────────────────────────────────────────────────
+  service-a:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.service-a
+    container_name: auth_service_a
+    ports:
+      - '5001:5001'
+    environment:
+      - NODE_ENV=production
+      - SERVICE_A_PORT=5001
+      - GATEWAY_JWKS_URL=http://idp:3000/.well-known/jwks.json
+      - LOG_LEVEL=info
+    depends_on:
+      - idp
+    networks:
+      - auth_net
+    restart: unless-stopped
+
+  # ─── Service B ────────────────────────────────────────────────────────────
+  service-b:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.service-b
+    container_name: auth_service_b
+    ports:
+      - '5002:5002'
+    environment:
+      - NODE_ENV=production
+      - SERVICE_B_PORT=5002
+      - GATEWAY_JWKS_URL=http://idp:3000/.well-known/jwks.json
+      - LOG_LEVEL=info
+    depends_on:
+      - idp
+    networks:
+      - auth_net
+    restart: unless-stopped
+
+volumes:
+  redis_primary_data:
+
+networks:
+  auth_net:
+    driver: bridge

@@ -1,0 +1,308 @@
+{
+  "info": {
+    "name": "auth-at-scale-node",
+    "description": "Complete auth flows: login, refresh, logout, introspect, RBAC, ABAC",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "idp_url", "value": "http://localhost:3000" },
+    { "key": "gateway_url", "value": "http://localhost:4000" },
+    { "key": "access_token", "value": "" },
+    { "key": "refresh_token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "IdP — Identity Provider",
+      "item": [
+        {
+          "name": "Login (Alice — Admin)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const body = pm.response.json();",
+                "pm.collectionVariables.set('access_token', body.access_token);",
+                "pm.collectionVariables.set('refresh_token', body.refresh_token);",
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Has access_token', () => pm.expect(body.access_token).to.be.a('string'));",
+                "pm.test('Has refresh_token', () => pm.expect(body.refresh_token).to.be.a('string'));",
+                "pm.test('token_type is Bearer', () => pm.expect(body.token_type).to.eq('Bearer'));",
+                "pm.test('expires_in is 900', () => pm.expect(body.expires_in).to.eq(900));"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "url": "{{idp_url}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"alice@example.com\",\n  \"password\": \"password123\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login (Bob — Editor)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const body = pm.response.json();",
+                "pm.collectionVariables.set('access_token', body.access_token);",
+                "pm.collectionVariables.set('refresh_token', body.refresh_token);",
+                "pm.test('Status 200', () => pm.response.to.have.status(200));"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "url": "{{idp_url}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"bob@example.com\",\n  \"password\": \"password123\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login (Carol — Viewer)",
+          "request": {
+            "method": "POST",
+            "url": "{{idp_url}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"carol@example.com\",\n  \"password\": \"password123\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login — Invalid credentials",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                "pm.test('Error code', () => pm.expect(pm.response.json().error).to.eq('INVALID_CREDENTIALS'));"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "url": "{{idp_url}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"alice@example.com\",\n  \"password\": \"wrongpassword\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Refresh Token",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const body = pm.response.json();",
+                "pm.collectionVariables.set('access_token', body.access_token);",
+                "pm.collectionVariables.set('refresh_token', body.refresh_token);",
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('New access token issued', () => pm.expect(body.access_token).to.be.a('string'));",
+                "pm.test('New refresh token issued (rotation)', () => pm.expect(body.refresh_token).to.be.a('string'));"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "url": "{{idp_url}}/auth/refresh",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refresh_token}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Introspect Token",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const body = pm.response.json();",
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Token is active', () => pm.expect(body.active).to.be.true);",
+                "pm.test('Has sub', () => pm.expect(body.sub).to.be.a('string'));"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "url": "{{idp_url}}/auth/introspect",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{access_token}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Success message', () => pm.expect(pm.response.json().message).to.include('Logged out'));"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "url": "{{idp_url}}/auth/logout",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refresh_token}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "JWKS Endpoint",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const body = pm.response.json();",
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Has keys array', () => pm.expect(body.keys).to.be.an('array'));",
+                "pm.test('Key has RS256 alg', () => pm.expect(body.keys[0].alg).to.eq('RS256'));",
+                "pm.test('Key has kid', () => pm.expect(body.keys[0].kid).to.be.a('string'));"
+              ]
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "url": "{{idp_url}}/.well-known/jwks.json"
+          }
+        },
+        {
+          "name": "Rotate Keys (Admin)",
+          "request": {
+            "method": "POST",
+            "url": "{{idp_url}}/auth/rotate-keys"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Gateway — Protected API",
+      "item": [
+        {
+          "name": "Read Data (viewer+)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Has service field', () => pm.expect(pm.response.json().service).to.eq('service-a'));"
+              ]
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "url": "{{gateway_url}}/api/service-a/data",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }]
+          }
+        },
+        {
+          "name": "Create Resource (editor+)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway_url}}/api/service-a/resource",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"New Widget\",\n  \"type\": \"component\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete Resource (admin only)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{gateway_url}}/api/service-a/resource/res_001",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }]
+          }
+        },
+        {
+          "name": "Get Reports (viewer+)",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway_url}}/api/service-b/reports",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }]
+          }
+        },
+        {
+          "name": "Get Sensitive Reports (editor+ + clearance)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const status = pm.response.code;",
+                "pm.test('200 or 403 depending on clearance', () => pm.expect([200, 403]).to.include(status));"
+              ]
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "url": "{{gateway_url}}/api/service-b/reports/sensitive",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }]
+          }
+        },
+        {
+          "name": "Admin Dashboard (admin + clearance 4+)",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway_url}}/api/admin/dashboard",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }]
+          }
+        },
+        {
+          "name": "No token — expect 401",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                "pm.test('Error TOKEN_MISSING', () => pm.expect(pm.response.json().error).to.eq('TOKEN_MISSING'));"
+              ]
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "url": "{{gateway_url}}/api/service-a/data"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health checks",
+      "item": [
+        {
+          "name": "IdP Health",
+          "request": { "method": "GET", "url": "{{idp_url}}/health" }
+        },
+        {
+          "name": "Gateway Health",
+          "request": { "method": "GET", "url": "{{gateway_url}}/health" }
+        }
+      ]
+    }
+  ]
+}
