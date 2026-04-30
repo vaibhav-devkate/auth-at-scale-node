@@ -18,10 +18,19 @@ class PublicKeyCache {
   private fetchInProgress: Promise<void> | null = null;
   private refreshTimer: NodeJS.Timeout | null = null;
 
-  async initialize(): Promise<void> {
-    await this.fetchAndCache();
-    this.scheduleProactiveRefresh();
-    log.info('Public key cache initialized', { keys: this.cache.size });
+  async initialize(retries = 5, delayMs = 1000): Promise<void> {
+    for (let i = 0; i < retries; i++) {
+      try {
+        await this.fetchAndCache();
+        this.scheduleProactiveRefresh();
+        log.info('Public key cache initialized', { keys: this.cache.size });
+        return;
+      } catch (err) {
+        if (i === retries - 1) throw err;
+        log.warn(`Failed to initialize public key cache, retrying in ${delayMs}ms...`, { attempt: i + 1, retries });
+        await new Promise(resolve => setTimeout(resolve, delayMs));
+      }
+    }
   }
 
   /**
